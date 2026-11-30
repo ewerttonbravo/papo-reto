@@ -29,7 +29,7 @@ public abstract record AppEvent
 
 /// <summary>What the adapters must do after a transition. PrepareModel: check every file's SHA-256
 /// (Retry; the launch checks sizes), download what fails, then load.</summary>
-public enum AppEffect { StartRecording, StopRecording, DiscardRecording, Transcribe, ReloadModel, PrepareModel, PlayStartSound }
+public enum AppEffect { StartRecording, StopRecording, DiscardRecording, Transcribe, ReloadModel, PrepareModel, PlayStartSound, PlayStopSound }
 
 /// <summary>Whether a recording goes to the model; the model makes words up for slips and noise ("Yeah." from a Tink).</summary>
 public enum AudioVerdict { Transcribe, TooShort, NoSpeech }
@@ -122,5 +122,7 @@ public sealed record AppState
     /// <summary>Without the model the audio waits; ModelLoaded transcribes it.</summary>
     (AppState, AppEffect[]) StoppingToTranscribe() =>
         (this with { Activity = ActivityState.Transcribing },
-            Model == ModelState.Ready ? [AppEffect.StopRecording, AppEffect.Transcribe] : [AppEffect.StopRecording]);
+            Model == ModelState.Ready
+                ? [AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe]
+                : [AppEffect.StopRecording, AppEffect.PlayStopSound]);
 }

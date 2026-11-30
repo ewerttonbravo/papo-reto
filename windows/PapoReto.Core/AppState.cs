@@ -14,6 +14,8 @@ public abstract record AppEvent
     /// <summary>Null on the first press since launch.</summary>
     public sealed record HotkeyPressed(TimeSpan? SinceRelease) : AppEvent;
     public sealed record HotkeyReleased(TimeSpan HeldFor) : AppEvent;
+    /// <summary>The adapter's timer: AltGr still down HoldThreshold after the press, so push-to-talk is confirmed.</summary>
+    public sealed record HotkeyHeldPastThreshold : AppEvent;
     /// <summary>Any key down but AltGr and the modifiers. While AltGr is held any key cancels;
     /// hands-free only Esc (ADR-017).</summary>
     public sealed record KeyPressed(bool IsEscape) : AppEvent;
@@ -27,7 +29,7 @@ public abstract record AppEvent
 
 /// <summary>What the adapters must do after a transition. PrepareModel: check every file's SHA-256
 /// (Retry; the launch checks sizes), download what fails, then load.</summary>
-public enum AppEffect { StartRecording, StopRecording, DiscardRecording, Transcribe, ReloadModel, PrepareModel }
+public enum AppEffect { StartRecording, StopRecording, DiscardRecording, Transcribe, ReloadModel, PrepareModel, PlayStartSound, PlayStopSound }
 
 /// <summary>Whether a recording goes to the model; the model makes words up for slips and noise ("Yeah." from a Tink).</summary>
 public enum AudioVerdict { Transcribe, TooShort, NoSpeech }
@@ -90,12 +92,12 @@ public sealed record AppState
         (AppEvent.DownloadStarted, ModelState.Loading, _) => DroppingAudio(ModelState.Downloading),
         (AppEvent.RetryRequested, ModelState.Unavailable, _) => (new AppState(), [AppEffect.PrepareModel]),
         (AppEvent.HotkeyPressed p, ModelState.Loading or ModelState.Ready, ActivityState.Idle) =>
-            (this with
-            {
-                Activity = AfterTap && p.SinceRelease < DoubleTapWindow ? ActivityState.HandsFreeHeld : ActivityState.Recording,
-                AfterTap = false,
-            }, [AppEffect.StartRecording]),
+            AfterTap && p.SinceRelease < DoubleTapWindow
+                // Push-to-talk sounds once confirmed (HotkeyHeldPastThreshold); a double tap already is.
+                ? (this with { Activity = ActivityState.HandsFreeHeld, AfterTap = false }, [AppEffect.PlayStartSound, AppEffect.StartRecording])
+                : (this with { Activity = ActivityState.Recording, AfterTap = false }, [AppEffect.StartRecording]),
         (AppEvent.HotkeyPressed, _, ActivityState.HandsFree) => StoppingToTranscribe(),
+        (AppEvent.HotkeyHeldPastThreshold, _, ActivityState.Recording) => (this, [AppEffect.PlayStartSound]),
         // A tap then a hold to talk: the hold's release ends it like push-to-talk.
         (AppEvent.HotkeyReleased r, _, ActivityState.Recording or ActivityState.HandsFreeHeld) when r.HeldFor > HoldThreshold =>
             StoppingToTranscribe(),
@@ -120,5 +122,7 @@ public sealed record AppState
     /// <summary>Without the model the audio waits; ModelLoaded transcribes it.</summary>
     (AppState, AppEffect[]) StoppingToTranscribe() =>
         (this with { Activity = ActivityState.Transcribing },
-            Model == ModelState.Ready ? [AppEffect.StopRecording, AppEffect.Transcribe] : [AppEffect.StopRecording]);
+            Model == ModelState.Ready
+                ? [AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe]
+                : [AppEffect.StopRecording, AppEffect.PlayStopSound]);
 }

@@ -37,7 +37,7 @@ On Windows the key is `AltGr` (Right Alt), with the same hold, double tap and `E
 
 ## Features
 - **Works in any app** with a text field: it pastes with Cmd+V (Ctrl+V on Windows), and your previous clipboard comes back right after.
-- **Smart spacing** (macOS for now): reads the character on each side of the cursor, so consecutive dictations do not stick together and no stray spaces pile up.
+- **Smart spacing:** reads the character on each side of the cursor (over Accessibility on macOS, UI Automation on Windows), so consecutive dictations do not stick together and no stray spaces pile up.
 - **Recent:** the last 10 dictations in the menu bar (system tray on Windows), one click to paste again, so a dictation with no text field in focus is not lost. Kept in memory only.
 - **Ignores silence and noise:** a voice detector (Silero VAD) skips recordings with no speech, so nothing made up gets pasted.
 - **Choose your microphone** in the menu bar; the choice is saved and falls back to the system default when the device is unplugged.
@@ -65,10 +65,10 @@ On the first launch the app downloads the model (671 MB, from Hugging Face), wit
 ## Known limitations
 - The prebuilt app is tested on Intel Macs only; the Apple silicon build is not tested yet.
 - The app is signed ad-hoc, so each new version asks for Accessibility and the Microphone again (macOS ties permissions to the signature). The app clears its old Accessibility record itself.
-- The Windows app is not signed, so SmartScreen asks for "Run anyway" on the first launch of each new version. It has no smart spacing yet.
+- The Windows app is not signed, so SmartScreen asks for "Run anyway" on the first launch of each new version.
 - The model was trained with more European than Brazilian Portuguese: very short phrases may come out in Spanish, and it adds punctuation even to a single word.
 - The model stays in memory for instant transcription: on macOS, about 460 MB after loading. After a long dictation (from ~20 s) it reloads to give memory back (hourglass icon for a few seconds); on Windows, once it holds 1.3 GB.
-- Apps that do not expose their text to Accessibility (some Electron editors, the Google search box in Safari) get a space at the end of each dictation instead of smart spacing.
+- Apps that do not expose their text to Accessibility or UI Automation (some Electron editors, the Google search box in Safari), and password fields on Windows, get a space at the end of each dictation instead of smart spacing.
 - A recording stops by itself at 2 minutes and is transcribed whole.
 
 ## Performance

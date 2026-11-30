@@ -32,6 +32,10 @@ sealed class TrayContext : ApplicationContext
     // The download's progress, or the Retry after a failure; hidden otherwise.
     readonly ToolStripMenuItem modelStatus = new();
     string downloadStatus = "";
+    // Disabled until the first dictation, so it never opens empty.
+    readonly ToolStripMenuItem recentMenu = new("Recent") { Enabled = false };
+    readonly DictationHistory history = new();
+    readonly ForegroundWindow foreground = new();
     readonly ToolStripMenuItem microphoneMenu = new("Microphone");
     readonly AudioRecorder recorder = new();
     readonly WindowsClipboard clipboard = new();
@@ -60,6 +64,7 @@ sealed class TrayContext : ApplicationContext
     {
         modelStatus.Click += (_, _) => Apply(new AppEvent.RetryRequested());
         menu.Items.Add(modelStatus);
+        menu.Items.Add(recentMenu);
         // A child until the first opening, or the submenu shows no arrow.
         microphoneMenu.DropDownItems.Add("System Default");
         // Listed on each opening, so a device plugged in later shows up without polling.
@@ -344,7 +349,12 @@ sealed class TrayContext : ApplicationContext
                 var text = await Task.Run(() => transcriber!.Transcribe(samples, AudioRecorder.SampleRate));
                 Log.Write("dictation", $"{seconds:F2} s of audio transcribed in {clock.Elapsed.TotalSeconds:F2} s, private {PrivateMB():F0} MB");
                 // Back on the UI thread, which owns the clipboard's window.
-                if (FinalText.Of(text) is { } final) _ = RestoreLater(Paster.Paste(final, clipboard, keyboard), clipboard);
+                if (FinalText.Of(text) is { } final)
+                {
+                    _ = RestoreLater(Paster.Paste(final, clipboard, keyboard), clipboard);
+                    // After the paste: rebuilding the menu adds no latency, and a menu failure cannot skip it.
+                    Remember(final);
+                }
             }
         }
         catch (Exception e)
@@ -356,6 +366,33 @@ sealed class TrayContext : ApplicationContext
         var memory = PrivateMB();
         if (memory >= AppState.ReloadAtPrivateMB) Log.Write("model", $"Reloading the model at {memory:F0} MB private");
         Apply(new AppEvent.Transcribed(memory));
+    }
+
+    void Remember(string text)
+    {
+        history.Add(text);
+        var old = recentMenu.DropDownItems.Cast<ToolStripItem>().ToList();
+        recentMenu.DropDownItems.Clear();
+        old.ForEach(item => item.Dispose());
+        // "&&": a lone "&" would underline the next letter as a mnemonic.
+        foreach (var entry in history.Entries)
+            recentMenu.DropDownItems.Add(DictationHistory.Title(entry).Replace("&", "&&"), null, (_, _) => PasteAgain(entry));
+        recentMenu.Enabled = true;
+    }
+
+    /// <summary>Pastes into the app the menu was opened over and leaves the text on the clipboard: with no app to go
+    /// back to, it is still there for Ctrl+V. Inside the click, while this app is still allowed to give the focus away.</summary>
+    void PasteAgain(string text)
+    {
+        try
+        {
+            clipboard.Write(text);
+            if (foreground.Restore()) keyboard.PressCtrlV();
+        }
+        catch (Exception e)
+        {
+            Log.Write("paste", $"Recent paste failed: {e.Message}");
+        }
     }
 
     // Private bytes, as the bench reports: the working set is trimmed by Windows under pressure.
@@ -442,6 +479,7 @@ sealed class TrayContext : ApplicationContext
     {
         // Hidden first, or the icon lingers in the tray until the mouse passes over it.
         hotkey?.Dispose();
+        foreground.Dispose();
         // A static event: it would keep this context alive.
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         recordingLimit.Dispose();

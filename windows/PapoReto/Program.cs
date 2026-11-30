@@ -351,8 +351,9 @@ sealed class TrayContext : ApplicationContext
                 // Back on the UI thread, which owns the clipboard's window.
                 if (FinalText.Of(text) is { } final)
                 {
-                    Remember(final);
                     _ = RestoreLater(Paster.Paste(final, clipboard, keyboard), clipboard);
+                    // After the paste: rebuilding the menu adds no latency, and a menu failure cannot skip it.
+                    Remember(final);
                 }
             }
         }

@@ -14,22 +14,32 @@ sealed class ForegroundWindow : IDisposable
     readonly WinEventProc callback;
     readonly IntPtr hook;
     IntPtr last;
+    // A closed window's handle can be reused by another app's window.
+    uint lastProcess;
 
     public ForegroundWindow()
     {
         callback = (_, _, window, _, _, _, _) => Track(window);
         hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, WINEVENT_OUTOFCONTEXT);
-        if (hook == IntPtr.Zero) Log.Write("paste", "Foreground hook failed: a Recent click will only copy");
+        if (hook == IntPtr.Zero)
+        {
+            // Without it, the window active at launch would get every Recent paste.
+            Log.Write("paste", "Foreground hook failed: a Recent click will only copy");
+            return;
+        }
         // The hook sees changes only, so the window active at launch counts too.
         Track(GetForegroundWindow());
     }
 
-    /// <summary>False when there is no such window, it is gone, or Windows refused the switch.</summary>
+    /// <summary>False when there is no such window, it is gone, minimized or hidden (the paste would land unseen),
+    /// or Windows refused the switch.</summary>
     public bool Restore()
     {
-        if (last == IntPtr.Zero || !IsWindow(last)) return false;
-        // Allowed: the menu click left this app in the foreground.
-        var restored = SetForegroundWindow(last);
+        if (last == IntPtr.Zero || !IsWindow(last) || !IsWindowVisible(last) || IsIconic(last)) return false;
+        GetWindowThreadProcessId(last, out var process);
+        if (process != lastProcess) return false;
+        // Allowed: the menu click left this app in the foreground. Checked after, so the Ctrl+V never goes elsewhere.
+        var restored = SetForegroundWindow(last) && GetForegroundWindow() == last;
         // The class only: a window's title can carry what the user is writing.
         Log.Write("paste", $"Focus back to {ClassOf(last)}: {restored}");
         return restored;
@@ -44,7 +54,9 @@ sealed class ForegroundWindow : IDisposable
     {
         if (window == IntPtr.Zero) return;
         GetWindowThreadProcessId(window, out var process);
-        if (process != ownProcess && ReturnWindow.Accepts(ClassOf(window))) last = window;
+        if (process == ownProcess || !ReturnWindow.Accepts(ClassOf(window))) return;
+        last = window;
+        lastProcess = process;
     }
 
     static string ClassOf(IntPtr window)
@@ -70,6 +82,12 @@ sealed class ForegroundWindow : IDisposable
 
     [DllImport("user32.dll")]
     static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr window);
 
     [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);

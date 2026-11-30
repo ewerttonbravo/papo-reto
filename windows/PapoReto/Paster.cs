@@ -48,6 +48,9 @@ sealed class WindowsClipboard : IClipboard<List<(uint Format, byte[] Data)>>, ID
     public void WriteExcluded(string text) =>
         Write([(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + '\0')), (Exclude, Zero), (History, Zero), (Cloud, Zero)]);
 
+    // A Recent click: a copy the user asked for, so the history and clipboard managers may keep it, as on the Mac.
+    public void Write(string text) => Write([(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + '\0'))]);
+
     // Already in the history since the user's copy: written again, it would show twice.
     public void Restore(List<(uint Format, byte[] Data)> snapshot) => Write([.. snapshot, (History, Zero), (Cloud, Zero)]);
 

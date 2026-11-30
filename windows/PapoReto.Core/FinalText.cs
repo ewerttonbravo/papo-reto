@@ -16,11 +16,12 @@ public static class FinalText
     }
 
     /// <summary>What goes to the cursor: a space before unless whitespace precedes it, a space after only before a
-    /// letter or number.</summary>
+    /// letter or number. A field that cannot be read (null) gets one at the end, as in T19.</summary>
     public static string ToPaste(string text, TextAroundCursor? around)
     {
-        var leading = around?.Before is { } before && !Rune.IsWhiteSpace(before);
-        var trailing = around?.After is { } after && (Rune.IsLetter(after) || Rune.IsNumber(after));
+        if (around is null) return text + " ";
+        var leading = around.Before is { } before && !Rune.IsWhiteSpace(before);
+        var trailing = around.After is { } after && (Rune.IsLetter(after) || Rune.IsNumber(after));
         return (leading ? " " : "") + text + (trailing ? " " : "");
     }
 }

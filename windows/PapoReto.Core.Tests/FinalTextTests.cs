@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace PapoReto.Core.Tests;
 
 public class FinalTextTests
@@ -11,4 +13,21 @@ public class FinalTextTests
     [InlineData(" \n\t ")]
     public void BlankTranscriptionHasNoFinalText(string transcription) =>
         Assert.Null(FinalText.Of(transcription));
+
+    [Fact]
+    public void DictationAfterACharacterStartsWithASpace() =>
+        Assert.Equal(" Texto", FinalText.ToPaste("Texto", Around(".", null)));
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    [InlineData("\t")]
+    [InlineData(null)]
+    public void DictationAfterWhitespaceOrAtTheStartHasNoSpace(string? before) =>
+        Assert.Equal("Texto", FinalText.ToPaste("Texto", Around(before, null)));
+
+    // InlineData cannot hold a Rune: each side comes as a one-character string.
+    static TextAroundCursor Around(string? before, string? after) => new(RuneOf(before), RuneOf(after));
+
+    static Rune? RuneOf(string? text) => text is null ? null : Rune.GetRuneAt(text, 0);
 }

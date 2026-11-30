@@ -41,4 +41,8 @@ public class DictationHistoryTests
     [Fact]
     public void CutTitleDropsTheSpaceBeforeTheEllipsis() =>
         Assert.Equal(new string('a', 34) + "…", DictationHistory.Title(new string('a', 34) + " de vendas"));
+
+    [Fact]
+    public void CutTitleKeepsAnEmojiWhole() =>
+        Assert.Equal(new string('a', 34) + "😀…", DictationHistory.Title(new string('a', 34) + "😀b"));
 }

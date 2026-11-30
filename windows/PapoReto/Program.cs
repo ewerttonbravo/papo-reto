@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Media;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using PapoReto.Core;
 using PapoReto.Sherpa;
@@ -37,6 +39,11 @@ sealed class TrayContext : ApplicationContext
     readonly HotkeyMonitor? hotkey;
     // One shot per recording, on the UI thread; restarted at each start, so a stale one never cuts the next recording.
     readonly System.Windows.Forms.Timer recordingLimit = new() { Interval = (int)AppState.RecordingLimit.TotalMilliseconds };
+    // Confirms push-to-talk for the start sound; the Core ignores it outside a push-to-talk recording.
+    readonly System.Windows.Forms.Timer holdThreshold = new() { Interval = (int)AppState.HoldThreshold.TotalMilliseconds };
+    // Windows' own speech recognition cues (W10); null when the file is missing or unreadable, which stays silent.
+    readonly SoundPlayer? startSound = LoadSound("Speech On.wav");
+    readonly SoundPlayer? stopSound = LoadSound("Speech Off.wav");
     AppState state = new();
     // Resident (ADR-003).
     Transcriber? transcriber;
@@ -67,6 +74,12 @@ sealed class TrayContext : ApplicationContext
         {
             recordingLimit.Stop();
             Apply(new AppEvent.RecordingFailed());
+        };
+        holdThreshold.Tick += (_, _) =>
+        {
+            holdThreshold.Stop();
+            // A tap released just before the tick may still wait in the UI queue: it must not sound.
+            if ((GetAsyncKeyState(VK_RMENU) & 0x8000) != 0) Apply(new AppEvent.HotkeyHeldPastThreshold());
         };
         recordingLimit.Tick += (_, _) =>
         {
@@ -164,6 +177,8 @@ sealed class TrayContext : ApplicationContext
                 try
                 {
                     var clock = Stopwatch.StartNew();
+                    // Before the microphone, whose start can take a while.
+                    holdThreshold.Start();
                     var source = StartRecorder();
                     recordingLimit.Stop();
                     recordingLimit.Start();
@@ -176,10 +191,12 @@ sealed class TrayContext : ApplicationContext
                 }
                 break;
             case AppEffect.StopRecording:
+                holdThreshold.Stop();
                 recordingLimit.Stop();
                 pendingAudio = recorder.Stop();
                 break;
             case AppEffect.DiscardRecording:
+                holdThreshold.Stop();
                 recordingLimit.Stop();
                 Log.Write("audio", "Recording discarded");
                 recorder.Stop();
@@ -197,7 +214,38 @@ sealed class TrayContext : ApplicationContext
             case AppEffect.PrepareModel:
                 _ = PrepareModel(hashing: true);
                 break;
+            case AppEffect.PlayStartSound:
+                Play(startSound, "Start");
+                break;
+            case AppEffect.PlayStopSound:
+                Play(stopSound, "Stop");
+                break;
         }
+    }
+
+    static SoundPlayer? LoadSound(string file)
+    {
+        try
+        {
+            var player = new SoundPlayer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", file));
+            // Read once at launch, so the first dictation's sound does not wait for the disk.
+            player.Load();
+            return player;
+        }
+        catch (Exception e)
+        {
+            Log.Write("audio", $"{file} unavailable, dictating without it: {e.Message}");
+            return null;
+        }
+    }
+
+    static void Play(SoundPlayer? sound, string name)
+    {
+        if (sound is null) return;
+        // Asynchronous; a new one cuts the last, so two quick dictations each get theirs.
+        sound.Stop();
+        sound.Play();
+        Log.Write("audio", $"{name} sound");
     }
 
     /// <summary>Returns what the log names: the chosen device's hash or the system default.</summary>
@@ -356,6 +404,11 @@ sealed class TrayContext : ApplicationContext
         return profiles[file] = loaded;
     }
 
+    const int VK_RMENU = 0xA5;
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
+
     static bool ReadLightTaskbar() => TrayIcons.LightTaskbar(
         SystemInformation.HighContrast,
         SystemColors.Window.GetBrightness() > 0.5f,
@@ -380,6 +433,9 @@ sealed class TrayContext : ApplicationContext
         // A static event: it would keep this context alive.
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         recordingLimit.Dispose();
+        holdThreshold.Dispose();
+        startSound?.Dispose();
+        stopSound?.Dispose();
         clipboard.Dispose();
         tray.Visible = false;
         tray.Dispose();

@@ -154,6 +154,26 @@ public class AppStateTests
     }
 
     [Fact]
+    public void HotkeyHeldPastThresholdWhileRecordingPlaysStartSound()
+    {
+        var (next, effects) = Recording.Handling(new AppEvent.HotkeyHeldPastThreshold());
+        Assert.Equal(Recording, next);
+        Assert.Equal(new[] { AppEffect.PlayStartSound }, effects);
+    }
+
+    public static TheoryData<AppState> NotPushToTalk => new() { Ready, AfterTap, HandsFreeHeld, HandsFree, Transcribing };
+
+    /// <summary>The adapter's timer can fire after a tap's release; hands-free already sounded at its start.</summary>
+    [Theory]
+    [MemberData(nameof(NotPushToTalk))]
+    public void HotkeyHeldPastThresholdOutsideRecordingIsSilent(AppState state)
+    {
+        var (next, effects) = state.Handling(new AppEvent.HotkeyHeldPastThreshold());
+        Assert.Equal(state, next);
+        Assert.Empty(effects);
+    }
+
+    [Fact]
     public void HotkeyPressedUnder400msAfterATapStartsHandsFree()
     {
         var (next, effects) = AfterTap.Handling(new AppEvent.HotkeyPressed(Ms(399)));

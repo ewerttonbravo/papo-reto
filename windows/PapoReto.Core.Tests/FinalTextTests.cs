@@ -15,6 +15,10 @@ public class FinalTextTests
         Assert.Null(FinalText.Of(transcription));
 
     [Fact]
+    public void PastedDictationEndsWithOneSpace() =>
+        Assert.Equal("Bom dia, pessoal. ", FinalText.ToPaste("Bom dia, pessoal.", null));
+
+    [Fact]
     public void DictationAfterACharacterStartsWithASpace() =>
         Assert.Equal(" Texto", FinalText.ToPaste("Texto", Around(".", null)));
 

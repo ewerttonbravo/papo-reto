@@ -26,4 +26,19 @@ public class DictationHistoryTests
         for (var n = 1; n <= 10; n++) history.Add($"Ditado {n}");
         Assert.Equal(Enumerable.Range(1, 10).Reverse().Select(n => $"Ditado {n}"), history.Entries);
     }
+
+    [Fact]
+    public void DictationUpTo35CharactersIsTheWholeTitle()
+    {
+        var text = new string('a', 35);
+        Assert.Equal(text, DictationHistory.Title(text));
+    }
+
+    [Fact]
+    public void LongerDictationIsCutAt35WithAnEllipsis() =>
+        Assert.Equal(new string('a', 35) + "…", DictationHistory.Title(new string('a', 35) + "b"));
+
+    [Fact]
+    public void CutTitleDropsTheSpaceBeforeTheEllipsis() =>
+        Assert.Equal(new string('a', 34) + "…", DictationHistory.Title(new string('a', 34) + " de vendas"));
 }

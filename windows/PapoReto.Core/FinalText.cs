@@ -15,10 +15,12 @@ public static class FinalText
         return text.Length == 0 ? null : text;
     }
 
-    /// <summary>What goes to the cursor: a space before unless whitespace precedes it.</summary>
+    /// <summary>What goes to the cursor: a space before unless whitespace precedes it, a space after only before a
+    /// letter or number.</summary>
     public static string ToPaste(string text, TextAroundCursor? around)
     {
         var leading = around?.Before is { } before && !Rune.IsWhiteSpace(before);
-        return (leading ? " " : "") + text;
+        var trailing = around?.After is { } after && (Rune.IsLetter(after) || Rune.IsNumber(after));
+        return (leading ? " " : "") + text + (trailing ? " " : "");
     }
 }

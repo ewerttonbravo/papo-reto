@@ -17,7 +17,7 @@ static class CursorContext
 
     /// <summary>At launch, so the first dictation does not pay for loading UI Automation. A pool thread is MTA, as
     /// a UIA client should be.</summary>
-    public static void Load() => automation = Task.Run(() => (IUIAutomation)new CUIAutomation());
+    public static void Load() => automation = Task.Run(() => (IUIAutomation)new CUIAutomation8());
 
     public static TextAroundCursor? Read()
     {
@@ -25,8 +25,8 @@ static class CursorContext
         TextAroundCursor? around = null;
         try
         {
-            // A hung app keeps its read thread waiting; the paste goes on without it.
-            var read = Task.Run(() => ReadNow(automation!.Result));
+            // A thread of its own: one left waiting on a hung app until UIA gives up cannot starve the pool.
+            var read = Task.Factory.StartNew(() => ReadNow(automation!.Result), TaskCreationOptions.LongRunning);
             if (read.Wait(TimeoutMs)) around = read.Result;
         }
         catch (Exception)
@@ -45,7 +45,8 @@ static class CursorContext
         if (field.GetCurrentPropertyValue(IsPasswordPropertyId) is true) return null;
         if (field.GetCurrentPattern(TextPatternId) is not IUIAutomationTextPattern pattern) return null;
         var selections = pattern.GetSelection();
-        if (selections.Length == 0) return null;
+        // Several carets get the same paste, but the spacing would fit only one of them.
+        if (selections.Length != 1) return null;
         // The paste replaces the selection, so what the text will touch lies outside it.
         var selection = selections.GetElement(0);
         var before = Outside(selection, Start, -1);
@@ -55,21 +56,22 @@ static class CursorContext
         return new TextAroundCursor(before?.EnumerateRunes().Last(), after?.EnumerateRunes().First());
     }
 
-    /// <summary>The character just outside one end of the selection; null at the edge of the field.</summary>
+    /// <summary>The character just outside one end of the selection; null at the edge of the field or where the field
+    /// gives no text, such as an embedded image.</summary>
     static string? Outside(IUIAutomationTextRange selection, int end, int step)
     {
         var range = selection.Clone();
-        // Collapsed onto that end, then stretched one character away from the selection.
         range.MoveEndpointByRange(end == Start ? End : Start, selection, end);
         if (range.MoveEndpointByUnit(end, Character, step) == 0) return null;
         // Two UTF-16 units, so an emoji comes whole.
         var text = range.GetText(2);
-        return text.Length > 0 ? text : throw new InvalidOperationException("The field gave no text for a character");
+        return text.Length > 0 ? text : null;
     }
 
-    // The vtables of UIAutomationClient.h, in order; a Skip is a method this class never calls.
-    [ComImport, Guid("ff48dba4-60ef-4201-aa87-54103eef594e")]
-    class CUIAutomation;
+    // The vtables of UIAutomationClient.h, in order; a Skip is a method this class never calls. CUIAutomation8: with
+    // the older CUIAutomation, Notepad's Edit had no TextPattern on the notebook (W15 smoke test).
+    [ComImport, Guid("e22ad333-b25f-460c-83d0-0581107395c9")]
+    class CUIAutomation8;
 
     [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IUIAutomation

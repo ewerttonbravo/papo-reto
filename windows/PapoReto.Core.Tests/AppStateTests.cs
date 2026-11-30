@@ -174,12 +174,13 @@ public class AppStateTests
     }
 
     [Fact]
-    public void HotkeyPressedUnder400msAfterATapStartsHandsFree()
+    public void HotkeyPressedUnder400msAfterATapStartsHandsFreeWithTheStartSound()
     {
         var (next, effects) = AfterTap.Handling(new AppEvent.HotkeyPressed(Ms(399)));
         Assert.Equal(HandsFreeHeld, next);
         Assert.Equal(TrayIcon.Listening, next.Icon);
-        Assert.Equal(new[] { AppEffect.StartRecording }, effects);
+        // Sound first: the microphone starts after it and records less of it.
+        Assert.Equal(new[] { AppEffect.PlayStartSound, AppEffect.StartRecording }, effects);
     }
 
     [Fact]

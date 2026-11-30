@@ -13,4 +13,7 @@ public sealed class DictationHistory
         entries.Insert(0, text);
         if (entries.Count > Limit) entries.RemoveAt(Limit);
     }
+
+    /// <summary>The dictation's title in the Recent menu, short enough to keep the menu narrow.</summary>
+    public static string Title(string text) => text.Length <= 35 ? text : text[..35].TrimEnd() + "…";
 }

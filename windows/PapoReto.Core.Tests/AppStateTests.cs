@@ -135,12 +135,12 @@ public class AppStateTests
     }
 
     [Fact]
-    public void HotkeyHeldOver300msStopsAndTranscribes()
+    public void HotkeyHeldOver300msStopsWithTheStopSoundAndTranscribes()
     {
         var (next, effects) = Recording.Handling(new AppEvent.HotkeyReleased(Ms(301)));
         Assert.Equal(Transcribing, next);
         Assert.Equal(TrayIcon.Thinking, next.Icon);
-        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.Transcribe }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe }, effects);
     }
 
     [Theory]
@@ -200,11 +200,11 @@ public class AppStateTests
     }
 
     [Fact]
-    public void HotkeyPressedInHandsFreeStopsAndTranscribes()
+    public void HotkeyPressedInHandsFreeStopsWithTheStopSoundAndTranscribes()
     {
         var (next, effects) = HandsFree.Handling(new AppEvent.HotkeyPressed(TimeSpan.FromSeconds(5)));
         Assert.Equal(Transcribing, next);
-        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.Transcribe }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe }, effects);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public class AppStateTests
         var state = new AppState { Activity = AppState.ActivityState.HandsFree };
         var (next, effects) = state.Handling(new AppEvent.HotkeyPressed(TimeSpan.FromSeconds(5)));
         Assert.Equal(new AppState { Activity = AppState.ActivityState.Transcribing }, next);
-        Assert.Equal(new[] { AppEffect.StopRecording }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound }, effects);
     }
 
     [Theory]
@@ -229,11 +229,11 @@ public class AppStateTests
 
     /// <summary>A tap then a hold to talk: the hold's release ends it like push-to-talk.</summary>
     [Fact]
-    public void HotkeyHeldOver300msInHandsFreeStopsAndTranscribes()
+    public void HotkeyHeldOver300msInHandsFreeStopsWithTheStopSoundAndTranscribes()
     {
         var (next, effects) = HandsFreeHeld.Handling(new AppEvent.HotkeyReleased(Ms(301)));
         Assert.Equal(Transcribing, next);
-        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.Transcribe }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe }, effects);
     }
 
     [Fact]
@@ -270,7 +270,7 @@ public class AppStateTests
     {
         var (next, effects) = RecordingWhileLoading.Handling(new AppEvent.HotkeyReleased(Ms(301)));
         Assert.Equal(PendingWhileLoading, next);
-        Assert.Equal(new[] { AppEffect.StopRecording }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound }, effects);
     }
 
     [Fact]
@@ -313,11 +313,11 @@ public class AppStateTests
 
     [Theory]
     [MemberData(nameof(RecordingStates))]
-    public void RecordingLimitStopsAndTranscribes(AppState state)
+    public void RecordingLimitStopsWithTheStopSoundAndTranscribes(AppState state)
     {
         var (next, effects) = state.Handling(new AppEvent.RecordingLimitReached());
         Assert.Equal(Transcribing, next);
-        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.Transcribe }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound, AppEffect.Transcribe }, effects);
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public class AppStateTests
     {
         var (next, effects) = RecordingWhileLoading.Handling(new AppEvent.RecordingLimitReached());
         Assert.Equal(PendingWhileLoading, next);
-        Assert.Equal(new[] { AppEffect.StopRecording }, effects);
+        Assert.Equal(new[] { AppEffect.StopRecording, AppEffect.PlayStopSound }, effects);
     }
 
     public static TheoryData<AppState> NotRecording => new() { Ready, Transcribing };

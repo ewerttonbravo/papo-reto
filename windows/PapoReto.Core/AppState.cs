@@ -92,11 +92,10 @@ public sealed record AppState
         (AppEvent.DownloadStarted, ModelState.Loading, _) => DroppingAudio(ModelState.Downloading),
         (AppEvent.RetryRequested, ModelState.Unavailable, _) => (new AppState(), [AppEffect.PrepareModel]),
         (AppEvent.HotkeyPressed p, ModelState.Loading or ModelState.Ready, ActivityState.Idle) =>
-            (this with
-            {
-                Activity = AfterTap && p.SinceRelease < DoubleTapWindow ? ActivityState.HandsFreeHeld : ActivityState.Recording,
-                AfterTap = false,
-            }, [AppEffect.StartRecording]),
+            AfterTap && p.SinceRelease < DoubleTapWindow
+                // Push-to-talk sounds once confirmed (HotkeyHeldPastThreshold); a double tap already is.
+                ? (this with { Activity = ActivityState.HandsFreeHeld, AfterTap = false }, [AppEffect.PlayStartSound, AppEffect.StartRecording])
+                : (this with { Activity = ActivityState.Recording, AfterTap = false }, [AppEffect.StartRecording]),
         (AppEvent.HotkeyPressed, _, ActivityState.HandsFree) => StoppingToTranscribe(),
         (AppEvent.HotkeyHeldPastThreshold, _, ActivityState.Recording) => (this, [AppEffect.PlayStartSound]),
         // A tap then a hold to talk: the hold's release ends it like push-to-talk.

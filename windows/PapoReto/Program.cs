@@ -72,6 +72,7 @@ sealed class TrayContext : ApplicationContext
         Render();
         recorder.Failed += () =>
         {
+            holdThreshold.Stop();
             recordingLimit.Stop();
             Apply(new AppEvent.RecordingFailed());
         };
@@ -177,7 +178,8 @@ sealed class TrayContext : ApplicationContext
                 try
                 {
                     var clock = Stopwatch.StartNew();
-                    // Before the microphone, whose start can take a while.
+                    // Before the microphone, whose start can take a while; Start alone keeps a running timer's interval.
+                    holdThreshold.Stop();
                     holdThreshold.Start();
                     var source = StartRecorder();
                     recordingLimit.Stop();
@@ -186,6 +188,7 @@ sealed class TrayContext : ApplicationContext
                 }
                 catch (Exception e)
                 {
+                    holdThreshold.Stop();
                     Log.Write("audio", $"Recording failed to start: {e.Message}");
                     Apply(new AppEvent.RecordingFailed());
                 }
@@ -227,8 +230,9 @@ sealed class TrayContext : ApplicationContext
     {
         try
         {
-            var player = new SoundPlayer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", file));
-            // Read once at launch, so the first dictation's sound does not wait for the disk.
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", file);
+            // Read into memory once: from a path, each Play would reopen the file on the UI thread.
+            var player = new SoundPlayer(new MemoryStream(File.ReadAllBytes(path)));
             player.Load();
             return player;
         }
@@ -243,9 +247,17 @@ sealed class TrayContext : ApplicationContext
     {
         if (sound is null) return;
         // Asynchronous; a new one cuts the last, so two quick dictations each get theirs.
-        sound.Stop();
-        sound.Play();
-        Log.Write("audio", $"{name} sound");
+        // A failure must not skip the effects after it (the transcription, the microphone).
+        try
+        {
+            sound.Stop();
+            sound.Play();
+            Log.Write("audio", $"{name} sound");
+        }
+        catch (Exception e)
+        {
+            Log.Write("audio", $"{name} sound failed: {e.Message}");
+        }
     }
 
     /// <summary>Returns what the log names: the chosen device's hash or the system default.</summary>

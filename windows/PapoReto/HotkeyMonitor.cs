@@ -68,8 +68,9 @@ sealed class HotkeyMonitor : IDisposable
     {
         // Fails harmlessly when Windows already removed it.
         UnhookWindowsHookEx(hook);
-        // A release lost while the hook was gone would make the next press look like auto-repeat.
-        downAt = null;
+        // A release lost while the hook was gone would make the next press look like auto-repeat; a press still held
+        // keeps its time, or the next auto-repeat would restart the hold and a long press would discard as a tap.
+        if ((GetAsyncKeyState((int)VK_RMENU) & 0x8000) == 0) downAt = null;
         hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(null), 0);
         var line = hook == IntPtr.Zero
             ? $"Keyboard hook reinstall after {reason} failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}"
@@ -149,6 +150,9 @@ sealed class HotkeyMonitor : IDisposable
 
     [DllImport("user32.dll")]
     static extern bool PostThreadMessage(uint threadId, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
 
     [DllImport("kernel32.dll")]
     static extern uint GetCurrentThreadId();

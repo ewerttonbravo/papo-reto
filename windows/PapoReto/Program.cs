@@ -74,6 +74,7 @@ sealed class TrayContext : ApplicationContext
         tray.ContextMenuStrip = menu;
         // The taskbar's light or dark theme picks the profile's ink.
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Render();
         recorder.Failed += () =>
         {
@@ -437,6 +438,11 @@ sealed class TrayContext : ApplicationContext
         Render();
     }
 
+    void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) hotkey?.Reinstall("resume");
+    }
+
     Icon IconFor(TrayIcon icon)
     {
         var file = TrayIcons.FileFor(icon, lightTaskbar);
@@ -488,6 +494,7 @@ sealed class TrayContext : ApplicationContext
         foreground.Dispose();
         // A static event: it would keep this context alive.
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         recordingLimit.Dispose();
         holdThreshold.Dispose();
         startSound?.Dispose();

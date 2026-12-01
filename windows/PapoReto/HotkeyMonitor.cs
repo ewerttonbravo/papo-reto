@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
@@ -8,7 +9,7 @@ namespace PapoReto;
 sealed class HotkeyMonitor : IDisposable
 {
     const int WH_KEYBOARD_LL = 13;
-    const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105, WM_QUIT = 0x0012;
+    const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105, WM_QUIT = 0x0012, WM_APP = 0x8000;
     const uint VK_RMENU = 0xA5, VK_ESCAPE = 0x1B;
     /// <summary>dwExtraInfo of the keys the app sends itself ("PAPO"), which the hook ignores.</summary>
     public const nuint OwnInput = 0x5041504F;
@@ -21,6 +22,8 @@ sealed class HotkeyMonitor : IDisposable
     readonly HookProc proc;
     IntPtr hook;
     uint threadId;
+    // Why each pending reinstall was asked for, for the log line the hook thread posts back.
+    readonly ConcurrentQueue<string> reinstalls = new();
     // The event time of the press; null while up, which also drops the keyboard's auto-repeat.
     uint? downAt;
     // The event time of the last release, for the double tap; null until the first one.
@@ -43,10 +46,36 @@ sealed class HotkeyMonitor : IDisposable
             hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(null), 0);
             installed.SetResult(hook == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0);
             if (hook == IntPtr.Zero) return;
-            while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+            while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                if (msg.message == WM_APP && reinstalls.TryDequeue(out var reason)) Reinstalled(reason);
+            }
             UnhookWindowsHookEx(hook);
         }) { IsBackground = true, Name = "hotkey" }.Start();
         if (installed.Task.Result is var error and not 0) throw new Win32Exception(error);
+    }
+
+    /// <summary>Windows silently removes a hook that misses its timeout, as after waking from sleep with a slow disk,
+    /// and never tells: this replaces it, whether it is still there or not.</summary>
+    public void Reinstall(string reason)
+    {
+        reinstalls.Enqueue(reason);
+        PostThreadMessage(threadId, WM_APP, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    // On the hook thread, which the new hook calls back on.
+    void Reinstalled(string reason)
+    {
+        // Fails harmlessly when Windows already removed it.
+        UnhookWindowsHookEx(hook);
+        // A release lost while the hook was gone would make the next press look like auto-repeat; a press still held
+        // keeps its time, or the next auto-repeat would restart the hold and a long press would discard as a tap.
+        if ((GetAsyncKeyState((int)VK_RMENU) & 0x8000) == 0) downAt = null;
+        hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(null), 0);
+        var line = hook == IntPtr.Zero
+            ? $"Keyboard hook reinstall after {reason} failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}"
+            : $"Keyboard hook reinstalled after {reason}";
+        ui.Post(_ => Log.Write("hotkey", line), null);
     }
 
     // Windows silently removes a hook that is slow to return, so the work goes to the UI queue.
@@ -121,6 +150,9 @@ sealed class HotkeyMonitor : IDisposable
 
     [DllImport("user32.dll")]
     static extern bool PostThreadMessage(uint threadId, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
 
     [DllImport("kernel32.dll")]
     static extern uint GetCurrentThreadId();

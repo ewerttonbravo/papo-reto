@@ -74,6 +74,9 @@ sealed class TrayContext : ApplicationContext
         tray.ContextMenuStrip = menu;
         // The taskbar's light or dark theme picks the profile's ink.
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        // Waking usually passes through the lock screen: a second chance if the disk was still too slow on resume.
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         Render();
         recorder.Failed += () =>
         {
@@ -437,6 +440,16 @@ sealed class TrayContext : ApplicationContext
         Render();
     }
 
+    void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) hotkey?.Reinstall("resume");
+    }
+
+    void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock) hotkey?.Reinstall("unlock");
+    }
+
     Icon IconFor(TrayIcon icon)
     {
         var file = TrayIcons.FileFor(icon, lightTaskbar);
@@ -488,6 +501,8 @@ sealed class TrayContext : ApplicationContext
         foreground.Dispose();
         // A static event: it would keep this context alive.
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         recordingLimit.Dispose();
         holdThreshold.Dispose();
         startSound?.Dispose();

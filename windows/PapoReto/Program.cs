@@ -105,6 +105,7 @@ sealed class TrayContext : ApplicationContext
             Log.Write("hotkey", $"Keyboard hook failed: {e.Message}");
         }
         AudioRecorder.WarmUp();
+        CursorContext.Load();
         _ = PrepareModel(hashing: false);
     }
 
@@ -351,7 +352,7 @@ sealed class TrayContext : ApplicationContext
                 // Back on the UI thread, which owns the clipboard's window.
                 if (FinalText.Of(text) is { } final)
                 {
-                    _ = RestoreLater(Paster.Paste(final, clipboard, keyboard), clipboard);
+                    _ = RestoreLater(Paster.Paste(FinalText.ToPaste(final, CursorContext.Read()), clipboard, keyboard), clipboard);
                     // After the paste: rebuilding the menu adds no latency, and a menu failure cannot skip it.
                     Remember(final);
                 }
@@ -380,14 +381,19 @@ sealed class TrayContext : ApplicationContext
         recentMenu.Enabled = true;
     }
 
-    /// <summary>Pastes into the app the menu was opened over and leaves the text on the clipboard: with no app to go
-    /// back to, it is still there for Ctrl+V. Inside the click, while this app is still allowed to give the focus away.</summary>
+    /// <summary>Pastes into the app the menu was opened over and leaves the text on the clipboard as it pasted: with no
+    /// app to go back to, the plain text is still there for Ctrl+V. Inside the click, while this app is still allowed to
+    /// give the focus away.</summary>
     void PasteAgain(string text)
     {
         try
         {
-            clipboard.Write(text);
-            if (foreground.Restore()) keyboard.PressCtrlV();
+            if (foreground.Restore())
+            {
+                clipboard.Write(FinalText.ToPaste(text, CursorContext.Read()));
+                keyboard.PressCtrlV();
+            }
+            else clipboard.Write(text);
         }
         catch (Exception e)
         {
